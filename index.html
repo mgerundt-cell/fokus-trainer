@@ -63,7 +63,7 @@ function later(f,ms){const t=setTimeout(f,ms);timers.push(t);return t}
 function every(f,ms){const t=setInterval(f,ms);timers.push(t);return t}
 function stopAll(){timers.forEach(t=>{clearTimeout(t);clearInterval(t)});timers=[];stoerStop();try{speechSynthesis.cancel()}catch(e){}}
 function mischen(a){a=[...a];for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a}
-function sag(t){try{speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(t);u.lang='de-DE';u.rate=.95;speechSynthesis.speak(u)}catch(e){}}
+function sag(t,rate=.95){try{speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(t);u.lang='de-DE';u.rate=rate;speechSynthesis.speak(u)}catch(e){}}
 let ac=null;
 function ton(f,dauer=.18,vol=.1){try{ac=ac||new (window.AudioContext||window.webkitAudioContext)();if(ac.state=='suspended')ac.resume();const o=ac.createOscillator(),g=ac.createGain();o.frequency.value=f;g.gain.value=vol;o.connect(g);g.connect(ac.destination);o.start();o.stop(ac.currentTime+dauer)}catch(e){}}
 function flash(c){document.body.style.background=c;setTimeout(()=>document.body.style.background='',150)}
@@ -150,8 +150,8 @@ const alleTiere=['Hund','Katze','Elefant','Giraffe','Pinguin','Löwe','Zebra','K
 function hoer(){intro('👂 Hör und merk','Du machst die Zahlentabelle. Währenddessen sagt eine Stimme 4 Tiere – merk sie dir gut! Mach vorher den Ton an. 🔊',hoerStart)}
 function hoerStart(){stopAll();const m=mischen(alleTiere),ziel=m.slice(0,4),auswahl=mischen(m.slice(0,8));let tabFertig=false,tonFertig=false;
   app.innerHTML=`<h2>👂 Hör und merk</h2><p class="info" id="hinweis">Mach die Zahlentabelle – und merk dir die Tiere, die du hörst! 🔊</p><p class="info">Nächste: <b id="next">1</b></p><div class="grid" id="g"></div>`+back;
-  ziel.forEach((t,k)=>later(()=>sag(t),1500+k*4500));
-  later(()=>{tonFertig=true;if(tabFertig)frage()},1500+4*4500);
+  ziel.forEach((t,k)=>later(()=>sag('Merk dir: '+t,.75),2000+k*7000));
+  later(()=>{tonFertig=true;if(tabFertig)frage()},2000+4*7000);
   stoerStart();
   tabelle(document.getElementById('g'),()=>{tabFertig=true;if(tonFertig)frage();else document.getElementById('hinweis').textContent='Gut! Hör noch kurz zu … 👂'});
   function frage(){stoerStop();const gew=new Set();
