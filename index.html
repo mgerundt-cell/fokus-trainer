@@ -1,0 +1,211 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Fokus-Trainer</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:#1e2a3a;color:#fff;text-align:center;min-height:100vh;overflow-x:hidden;transition:background .15s}
+#app{max-width:640px;margin:0 auto;padding:16px}
+h1{margin:8px 0 4px}
+button{font-size:1.1rem;padding:14px 18px;margin:6px;border:0;border-radius:14px;background:#3d7bd9;color:#fff;cursor:pointer;touch-action:manipulation;font-family:inherit}
+button:active{transform:scale(.97)}
+.big{display:block;width:100%;margin:10px 0;font-size:1.25rem}
+.zufall{background:#e8a33d}.fort{background:#8e5bd9}.atem{background:#2e9d8f}
+.back{background:#555;margin-top:20px}
+.grid{display:grid;grid-template-columns:repeat(5,1fr);gap:8px;margin:14px 0}
+.grid button{margin:0;padding:0;aspect-ratio:1;font-size:clamp(1.2rem,5vw,2rem);background:#2c3e57}
+.grid button.done{background:#2e7d32;opacity:.6}
+.grid button.err{background:#e53935}
+.info{font-size:1.2rem;margin:8px 0}
+.levels{margin:10px 0}
+.levels button{padding:8px 16px;background:#2c3e57}
+.levels button.on{background:#e8a33d}
+.stoer{position:fixed;font-size:3rem;pointer-events:none;animation:blink .4s infinite alternate;z-index:5}
+@keyframes blink{from{opacity:1}to{opacity:.2}}
+#sym{font-size:6rem;height:9rem;line-height:9rem;margin:10px 0}
+.simon{display:grid;grid-template-columns:1fr 1fr;gap:12px;max-width:340px;margin:16px auto}
+.simon button{aspect-ratio:1;margin:0;opacity:.45}
+.simon button.lit{opacity:1;box-shadow:0 0 30px #fff}
+.text{background:#2c3e57;padding:18px;border-radius:14px;font-size:1.25rem;line-height:1.6;text-align:left}
+.tiere{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:12px 0}
+.tiere button{margin:0;padding:12px 4px;background:#2c3e57;font-size:1rem}
+.tiere button.sel{background:#e8a33d}
+.kreis{width:120px;height:120px;border-radius:50%;background:#2e9d8f;margin:50px auto;transition-property:transform;transition-timing-function:ease-in-out}
+.card{background:#2c3e57;border-radius:14px;padding:12px;margin:12px 0;text-align:left;line-height:1.6}
+.bars{display:flex;align-items:flex-end;gap:4px;height:90px;margin-top:8px}
+.bar{flex:1;background:#3d7bd9;border-radius:4px 4px 0 0;font-size:.7rem;display:flex;align-items:flex-start;justify-content:center}
+.bar.today{background:#2e9d8f}
+.green{color:#7ee08a}
+small{opacity:.8;font-size:.85rem}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<script>
+const app=document.getElementById('app');
+const LS={get(k,d){try{const v=localStorage.getItem(k);return v==null?d:v}catch(e){return d}},set(k,v){try{localStorage.setItem(k,v)}catch(e){}}};
+let level=+LS.get('level',0);
+let stimme=LS.get('stimme','1')=='1';
+const back='<button class="back" onclick="menu()">⬅ Zurück zum Menü</button>';
+
+// ---------- Hilfsfunktionen ----------
+let timers=[];
+function later(f,ms){const t=setTimeout(f,ms);timers.push(t);return t}
+function every(f,ms){const t=setInterval(f,ms);timers.push(t);return t}
+function stopAll(){timers.forEach(t=>{clearTimeout(t);clearInterval(t)});timers=[];stoerStop();try{speechSynthesis.cancel()}catch(e){}}
+function mischen(a){a=[...a];for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a}
+function sag(t){try{speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(t);u.lang='de-DE';u.rate=.95;speechSynthesis.speak(u)}catch(e){}}
+let ac=null;
+function ton(f,dauer=.18,vol=.1){try{ac=ac||new (window.AudioContext||window.webkitAudioContext)();if(ac.state=='suspended')ac.resume();const o=ac.createOscillator(),g=ac.createGain();o.frequency.value=f;g.gain.value=vol;o.connect(g);g.connect(ac.destination);o.start();o.stop(ac.currentTime+dauer)}catch(e){}}
+function flash(c){document.body.style.background=c;setTimeout(()=>document.body.style.background='',150)}
+
+// ---------- Ablenkungen ----------
+let stoerT=null;
+const emojis=['🦄','🚀','⚽','🍕','👾','🐱','🎈','⚡','🌈','🐸'];
+function stoerStart(){stoerStop();if(!level)return;const ms=[0,2500,1300,900][level];
+  stoerT=setInterval(()=>{const s=document.createElement('div');s.className='stoer';s.textContent=emojis[Math.floor(Math.random()*emojis.length)];
+    s.style.left=Math.random()*85+'vw';s.style.top=Math.random()*85+'vh';document.body.appendChild(s);setTimeout(()=>s.remove(),1500);
+    if(level==3&&Math.random()<.5)ton(400+Math.random()*600,.15,.06)},ms)}
+function stoerStop(){clearInterval(stoerT);stoerT=null;document.querySelectorAll('.stoer').forEach(s=>s.remove())}
+
+// ---------- Speichern, Rekorde, Sterne ----------
+const heute=()=>new Date().toLocaleDateString('sv');
+function getLog(){try{return JSON.parse(LS.get('log','[]'))}catch(e){return []}}
+function addLog(e){const l=getLog();l.push(e);LS.set('log',JSON.stringify(l.slice(-1000)))}
+function best(k,v,lower){const key=k+'_L'+level,o=LS.get(key,null),rek=o==null||(lower?v<+o:v>+o);
+  addLog({d:heute(),s:k,v:v,l:level,r:rek});
+  if(rek){LS.set(key,v);return 'Neuer Rekord! 🎉'}return 'Rekord auf Stufe '+level+': '+o+(lower?' Sek.':'')}
+function sterneHeute(){const t=getLog().filter(e=>e.d==heute());return t.length+t.filter(e=>e.r).length*2}
+function ergebnis(titel,zeile,rek,nochmal){stopAll();
+  app.innerHTML=`<h2>${titel}</h2><p class="info">${zeile}</p><p class="info green">${rek}</p><p>⭐ Heute: ${sterneHeute()} Sterne</p><button class="big" onclick="${nochmal}()">🔁 Nochmal</button>`+back}
+
+// ---------- Menü ----------
+function menu(){stopAll();
+  app.innerHTML=`<h1>🧠 Fokus-Trainer</h1><p>⭐ Heute: ${sterneHeute()} Sterne</p>
+  <div class="levels">Ablenkung: ${[0,1,2,3].map(i=>`<button class="${i==level?'on':''}" onclick="setLevel(${i})">${i}</button>`).join('')}</div>
+  <button class="big" onclick="zahlen()">🔢 Zahlentabelle</button>
+  <button class="big" onclick="stopp()">🛑 Stopp-Spiel</button>
+  <button class="big" onclick="merk()">🎨 Merkspiel</button>
+  <button class="big" onclick="hoer()">👂 Hör und merk</button>
+  <button class="big" onclick="lesen()">📖 Lesen und verstehen</button>
+  <button class="big zufall" onclick="zufall()">🎲 Zufallsspiel</button>
+  <button class="big atem" onclick="atem()">🌬️ Atempause</button>
+  <button class="big fort" onclick="fortschritt()">📈 Mein Fortschritt</button>`}
+function setLevel(i){level=i;LS.set('level',i);menu()}
+function zufall(){const s=[zahlen,stopp,merk,hoer,lesen];s[Math.floor(Math.random()*s.length)]()}
+
+// ---------- Zahlentabelle ----------
+function tabelle(ziel,fertig){let next=1;ziel.innerHTML='';
+  mischen([...Array(25)].map((_,i)=>i+1)).forEach(z=>{const b=document.createElement('button');b.textContent=z;
+    b.onclick=()=>{if(z==next){b.classList.add('done');next++;const n=document.getElementById('next');if(n)n.textContent=next>25?'✓':next;if(next>25)fertig()}
+      else if(!b.classList.contains('done')){b.classList.add('err');setTimeout(()=>b.classList.remove('err'),300)}};
+    ziel.appendChild(b)})}
+function zahlen(){stopAll();
+  app.innerHTML=`<h2>🔢 Zahlentabelle</h2><p class="info">Tippe die Zahlen von 1 bis 25 der Reihe nach.</p><p class="info">Nächste: <b id="next">1</b> · <span id="zeit">0.0</span> s</p><div class="grid" id="g"></div>`+back;
+  const t0=Date.now();every(()=>{const z=document.getElementById('zeit');if(z)z.textContent=((Date.now()-t0)/1000).toFixed(1)},100);
+  stoerStart();
+  tabelle(document.getElementById('g'),()=>{const s=Math.round((Date.now()-t0)/100)/10;ergebnis('Geschafft! 🎉',`Deine Zeit: ${s} Sekunden`,best('zahlen',s,true),'zahlen')})}
+
+// ---------- Stopp-Spiel ----------
+function stopp(){stopAll();let punkte=0,runden=0,aktuell=null,getippt=false;const MAX=25;
+  app.innerHTML=`<h2>🛑 Stopp-Spiel</h2><p class="info">Tippe nur bei ⭐ auf den Knopf – bei 💣 nicht!</p><p class="info">Punkte: <b id="p">0</b> · Runde <span id="r">0</span>/${MAX}</p><div id="sym"></div><button class="big" id="tap" style="padding:28px">TIPP!</button>`+back;
+  const sym=document.getElementById('sym'),p=()=>document.getElementById('p').textContent=punkte;
+  document.getElementById('tap').onclick=()=>{if(!aktuell||getippt)return;getippt=true;if(aktuell=='⭐'){punkte++;flash('#2e7d32')}else{punkte--;flash('#e53935')}p()};
+  function runde(){if(runden>=MAX){ergebnis('Fertig! 🛑',`Du hast ${punkte} Punkte`,best('stopp',punkte),'stopp');return}
+    runden++;document.getElementById('r').textContent=runden;getippt=false;aktuell=Math.random()<.7?'⭐':'💣';sym.textContent=aktuell;
+    later(()=>{if(aktuell=='💣'&&!getippt){punkte++;p()}aktuell=null;sym.textContent='';later(runde,350+Math.random()*500)},Math.max(550,1000-runden*15))}
+  stoerStart();later(runde,800)}
+
+// ---------- Merkspiel ----------
+function merk(){stopAll();const farben=['#e53935','#43a047','#1e88e5','#fdd835'],toene=[262,330,392,523];let folge=[],pos=0,eingabe=false;
+  app.innerHTML=`<h2>🎨 Merkspiel</h2><p class="info" id="st">Schau gut zu …</p><div class="simon">${farben.map(f=>`<button style="background:${f}"></button>`).join('')}</div>`+back;
+  const btns=[...document.querySelectorAll('.simon button')],st=document.getElementById('st');
+  function leucht(i){btns[i].classList.add('lit');ton(toene[i]);later(()=>btns[i].classList.remove('lit'),400)}
+  function zeige(){eingabe=false;st.textContent='Schau gut zu … (Länge '+folge.length+')';
+    folge.forEach((f,k)=>later(()=>leucht(f),700+k*650));
+    later(()=>{eingabe=true;pos=0;st.textContent='Jetzt du!'},700+folge.length*650)}
+  btns.forEach((b,i)=>b.onclick=()=>{if(!eingabe)return;leucht(i);
+    if(i!=folge[pos]){eingabe=false;const l=folge.length-1;later(()=>ergebnis('Ups! 🎨',`Du hast dir ${l} Farben gemerkt`,best('merk',l),'merk'),500);return}
+    pos++;if(pos==folge.length){eingabe=false;later(weiter,700)}});
+  function weiter(){folge.push(Math.floor(Math.random()*4));zeige()}
+  stoerStart();weiter()}
+
+// ---------- Hör und merk ----------
+const alleTiere=['Hund','Katze','Elefant','Giraffe','Pinguin','Löwe','Zebra','Krokodil','Eule','Delfin','Igel','Känguru','Fuchs','Schildkröte','Affe','Pferd'];
+function hoer(){stopAll();const m=mischen(alleTiere),ziel=m.slice(0,4),auswahl=mischen(m.slice(0,8));let tabFertig=false,tonFertig=false;
+  app.innerHTML=`<h2>👂 Hör und merk</h2><p class="info" id="hinweis">Mach die Zahlentabelle – und merk dir die Tiere, die du hörst! 🔊</p><p class="info">Nächste: <b id="next">1</b></p><div class="grid" id="g"></div>`+back;
+  ziel.forEach((t,k)=>later(()=>sag(t),1500+k*4500));
+  later(()=>{tonFertig=true;if(tabFertig)frage()},1500+4*4500);
+  stoerStart();
+  tabelle(document.getElementById('g'),()=>{tabFertig=true;if(tonFertig)frage();else document.getElementById('hinweis').textContent='Gut! Hör noch kurz zu … 👂'});
+  function frage(){stoerStop();const gew=new Set();
+    app.innerHTML=`<h2>👂 Welche Tiere hast du gehört?</h2><p class="info">Wähle 4 Tiere aus.</p><div class="tiere">${auswahl.map(t=>`<button>${t}</button>`).join('')}</div><button class="big" id="ok">Fertig ✔</button>`+back;
+    document.querySelectorAll('.tiere button').forEach(b=>b.onclick=()=>{const t=b.textContent;if(gew.has(t)){gew.delete(t);b.classList.remove('sel')}else if(gew.size<4){gew.add(t);b.classList.add('sel')}});
+    document.getElementById('ok').onclick=()=>{const r=[...gew].filter(t=>ziel.includes(t)).length;ergebnis('Auswertung 👂',`${r} von 4 richtig!<br>Die Tiere waren: ${ziel.join(', ')}`,best('hoer',r),'hoer')}}}
+
+// ---------- Lesen und verstehen ----------
+const texte=[
+{t:'Lina hat einen kleinen Hund namens Bruno. Jeden Morgen gehen sie zusammen in den Park. Bruno liebt es, Stöcke zu holen, aber Angst hat er vor Enten. Einmal ist er vor einer Ente sogar in den Teich gesprungen!',
+ f:[['Wie heißt der Hund?',['Max','Bruno','Bello'],1],['Wovor hat Bruno Angst?',['Katzen','Enten','Stöcken'],1],['Wo ist Bruno hineingesprungen?',['In den Teich','In einen Busch','In die Pfütze'],0]]},
+{t:'Tom baut mit seinem Opa ein Vogelhaus aus Holz. Sie streichen es blau an und hängen es an den Apfelbaum. Schon am zweiten Tag zieht eine Meise ein. Tom beobachtet sie jeden Tag mit dem Fernglas.',
+ f:[['Mit wem baut Tom?',['Mit Papa','Mit Oma','Mit Opa'],2],['Welche Farbe hat das Vogelhaus?',['Rot','Blau','Grün'],1],['Welcher Vogel zieht ein?',['Eine Amsel','Ein Spatz','Eine Meise'],2]]},
+{t:'In der Klasse 5b gibt es ein Experiment. Die Kinder legen ein Ei in Salzwasser und eins in normales Wasser. Im Salzwasser schwimmt das Ei oben, im normalen Wasser sinkt es auf den Boden. Das liegt daran, dass Salzwasser schwerer ist.',
+ f:[['Was legen die Kinder ins Wasser?',['Einen Stein','Ein Ei','Einen Apfel'],1],['Wo schwimmt das Ei oben?',['Im Salzwasser','Im normalen Wasser','In beiden'],0],['Warum ist das so?',['Das Ei ist leicht','Salzwasser ist schwerer','Das Wasser ist warm'],1]]},
+{t:'Mia fährt mit ihrer Familie in den Ferien an die Nordsee. Dort sehen sie bei Ebbe Krebse und Muscheln im Watt. Am letzten Tag regnet es, deshalb gehen sie ins Aquarium. Dort gefällt Mia der Rochen am besten.',
+ f:[['Wohin fährt Mia?',['An die Ostsee','An die Nordsee','In die Berge'],1],['Was machen sie am letzten Tag?',['Sie gehen ins Kino','Sie gehen ins Aquarium','Sie bleiben im Hotel'],1],['Welches Tier gefällt Mia am besten?',['Der Rochen','Der Hai','Der Seestern'],0]]},
+{t:'Jonas spielt in einer Band Schlagzeug. Die Band probt jeden Donnerstag in einer alten Garage. Beim Schulfest dürfen sie zum ersten Mal auftreten. Jonas ist so aufgeregt, dass er seine Trommelstöcke zu Hause vergisst. Zum Glück leiht ihm der Musiklehrer welche.',
+ f:[['Welches Instrument spielt Jonas?',['Gitarre','Klavier','Schlagzeug'],2],['Wann probt die Band?',['Am Montag','Am Donnerstag','Am Samstag'],1],['Wer hilft Jonas?',['Der Musiklehrer','Seine Mutter','Der Sänger'],0]]}];
+function lesen(){stopAll();const x=texte[Math.floor(Math.random()*texte.length)];let i=0,r=0;
+  app.innerHTML=`<h2>📖 Lesen und verstehen</h2><p class="info">Lies den Text genau. Danach verschwindet er!</p><div class="text">${x.t}</div><button class="big" id="ok">Fertig gelesen ✔</button>`+back;
+  stoerStart();document.getElementById('ok').onclick=frage;
+  function frage(){if(i==x.f.length){ergebnis('Auswertung 📖',`Du hast ${r} von ${x.f.length} richtig!`,best('lesen',r),'lesen');return}
+    const [q,opt,ri]=x.f[i];let gesperrt=false;
+    app.innerHTML=`<h2>Frage ${i+1} von ${x.f.length}</h2><p class="info">${q}</p><div id="opt"></div>`+back;
+    opt.forEach((o,k)=>{const b=document.createElement('button');b.textContent=o;b.className='big';
+      b.onclick=()=>{if(gesperrt)return;gesperrt=true;if(k==ri){r++;b.style.background='#2e7d32'}else b.style.background='#e53935';later(()=>{i++;frage()},700)};
+      document.getElementById('opt').appendChild(b)})}}
+
+// ---------- Atempause (freiwillig) ----------
+function atem(){stopAll();
+  app.innerHTML=`<h2>🌬️ Atempause</h2><p class="info">Such dir eine Übung aus. Sie dauert etwa eine Minute.</p>
+  <button class="big atem" onclick="atemStart('ballon')">🎈 Ballon-Atmen<br><small>4 ein · 2 halten · 6 aus</small></button>
+  <button class="big atem" onclick="atemStart('viereck')">⬜ Viereck-Atmen<br><small>4 ein · 4 halten · 4 aus · 4 halten</small></button>
+  <p><label><input type="checkbox" ${stimme?'checked':''} onchange="stimme=this.checked;LS.set('stimme',stimme?'1':'0')"> Stimme sagt die Schritte an</label></p>`+back}
+function atemStart(art){stopAll();
+  const schritte=art=='ballon'?[['Einatmen',4,1.8],['Halten',2,1.8],['Ausatmen',6,1]]:[['Einatmen',4,1.8],['Halten',4,1.8],['Ausatmen',4,1],['Halten',4,1]];
+  const RUNDEN=art=='ballon'?5:4;let runde=0,k=0;
+  app.innerHTML=`<h2>${art=='ballon'?'🎈 Ballon-Atmen':'⬜ Viereck-Atmen'}</h2><p class="info">Runde <span id="rn">1</span> von ${RUNDEN}</p><div class="kreis" id="kr"></div><p class="info" style="font-size:1.8rem" id="an">Mach es dir bequem …</p><p id="cd" style="font-size:1.4rem"></p>`+back;
+  const kr=document.getElementById('kr'),an=document.getElementById('an'),cd=document.getElementById('cd');
+  function schritt(){if(k==schritte.length){k=0;runde++;if(runde==RUNDEN){fertig();return}document.getElementById('rn').textContent=runde+1}
+    const [txt,sek,sc]=schritte[k];an.textContent=txt;if(stimme)sag(txt);
+    kr.style.transitionDuration=sek+'s';kr.style.transform=`scale(${sc})`;
+    let rest=sek;cd.textContent=rest;const iv=every(()=>{rest--;cd.textContent=rest>0?rest:''},1000);
+    later(()=>{clearInterval(iv);k++;schritt()},sek*1000)}
+  function fertig(){addLog({d:heute(),s:'atem',v:1,l:0,r:false});stopAll();if(stimme)sag('Super gemacht');
+    app.innerHTML=`<h2>Super gemacht! 🌟</h2><p class="info">Du hast dir eine Atempause gegönnt. +1 ⭐</p><p>⭐ Heute: ${sterneHeute()} Sterne</p><button class="big atem" onclick="atem()">🔁 Nochmal</button>`+back}
+  later(schritt,1500)}
+
+// ---------- Mein Fortschritt ----------
+const namen={zahlen:['🔢 Zahlentabelle',true,' Sek.'],stopp:['🛑 Stopp-Spiel',false,' Punkte'],merk:['🎨 Merkspiel',false,' Farben'],hoer:['👂 Hör und merk',false,' von 4'],lesen:['📖 Lesen',false,' richtig']};
+function fortschritt(){stopAll();const log=getLog(),h=heute(),t=log.filter(e=>e.d==h);
+  const tage=new Set(log.map(e=>e.d));let serie=0;const d=new Date();if(!tage.has(h))d.setDate(d.getDate()-1);
+  while(tage.has(d.toLocaleDateString('sv'))){serie++;d.setDate(d.getDate()-1)}
+  const spiele=t.filter(e=>e.s!='atem').length,atemz=t.filter(e=>e.s=='atem').length,rek=t.filter(e=>e.r).length;
+  let html=`<h2>📈 Mein Fortschritt</h2><div class="card"><b style="font-size:1.3rem">${t.length?'Heute geschafft! 🎉':'Heute noch nichts gemacht – los geht\'s! 🚀'}</b><br>
+  🎮 ${spiele} Spiele · 🌬️ ${atemz} Atempausen · 🏆 ${rek} Rekorde<br>⭐ ${sterneHeute()} Sterne heute<br>🔥 Serie: ${serie} ${serie==1?'Tag':'Tage'} am Stück</div>`;
+  for(const k in namen){const [name,low,einh]=namen[k],e=log.filter(x=>x.s==k);if(!e.length)continue;
+    const tw=e.filter(x=>x.d==h).map(x=>x.v),vor=e.filter(x=>x.d!=h).map(x=>x.v);
+    const tb=tw.length?(low?Math.min(...tw):Math.max(...tw)):null,avg=vor.length?vor.reduce((a,b)=>a+b,0)/vor.length:null;
+    const besser=tb!=null&&avg!=null&&(low?tb<avg:tb>avg);
+    const last=e.slice(-10),vals=last.map(x=>x.v),mx=Math.max(...vals,1),mn=Math.min(...vals.map(v=>Math.max(v,.1)));
+    html+=`<div class="card"><b>${name}</b><br>${tb!=null?`Heute bestes Ergebnis: <b>${tb}${einh}</b>`:'Heute noch nicht gespielt'}${besser?' <span class="green">– Heute besser als sonst! 💪</span>':''}
+    <div class="bars">${last.map(x=>{const p=low?mn/Math.max(x.v,.1)*100:Math.max(x.v,0)/mx*100;return `<div class="bar${x.d==h?' today':''}" style="height:${Math.max(p,12)}%">${x.v}</div>`}).join('')}</div></div>`}
+  html+=`<p style="opacity:.7;font-size:.9rem">Grün = heute. Höherer Balken = besser (bei der Zahlentabelle also schneller).<br>1 ⭐ pro Runde oder Atempause, +2 ⭐ pro Rekord.</p>`;
+  app.innerHTML=html+back}
+
+menu();
+</script>
+</body>
+</html>
